@@ -1,0 +1,6 @@
+dataset,total_records,missing_values,duplicate_records
+Train Schedule,100,0,0
+Train Events,100,8,0
+Passenger Counts,3360,43,0
+Disruptions,15,0,0
+Merged Train Analysis,100,24,0
