@@ -18,6 +18,48 @@ st.set_page_config(
 
 apply_dashboard_style()
 
+st.markdown("""
+<style>
+    .stApp {
+        background-color: #FFFFFF;
+        color: #172033;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #F1F5F9;
+    }
+
+    [data-testid="stMetric"] {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        padding: 18px;
+        border-radius: 12px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #475569;
+        font-weight: 600;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #123B70;
+    }
+
+    h1, h2, h3 {
+        color: #123B70;
+    }
+
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    hr {
+        border-color: #E2E8F0;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 
 # -------------------------------------------------
 # 2. PAGE HEADER
@@ -26,12 +68,14 @@ apply_dashboard_style()
 st.title("Railway Data Explorer")
 
 st.markdown(
-    "Explore, search, filter and inspect railway "
-    "operational records stored in the SQLite database."
+    """
+    Explore, search, filter and inspect railway
+    operational records stored in the SQLite database.
+    """
 )
 
 st.caption(
-    "Station: Pune Central (Simulated) | "
+    "Pune Central (Simulated)  |  "
     "Source: Local SQLite Database"
 )
 
@@ -57,59 +101,70 @@ TABLES = {
 # 4. LOAD SELECTED DATASET
 # -------------------------------------------------
 
-st.subheader("Select Dataset")
+st.subheader("Dataset Selection")
 
-selected_dataset = st.selectbox(
-    "Choose a database table",
-    list(TABLES.keys())
-)
+col1, col2 = st.columns([2, 1])
+
+with col1:
+    selected_dataset = st.selectbox(
+        "Choose a database table",
+        list(TABLES.keys())
+    )
 
 table_name = TABLES[selected_dataset]
 
 
 @st.cache_data
 def load_dataset(name):
-
     return get_table_data(name)
 
 
 try:
-
     df = load_dataset(table_name).copy()
 
 except Exception as error:
-
     st.error(f"Unable to retrieve database records: {error}")
     st.stop()
 
 
+with col2:
+    st.markdown("#### Selected Table")
+    st.info(f"**{table_name}**")
+
+
 # -------------------------------------------------
-# 5. DATASET INFORMATION
+# 5. DATASET OVERVIEW
 # -------------------------------------------------
+
+st.divider()
 
 st.subheader("Dataset Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric(
-    "Total Records",
-    f"{len(df):,}"
-)
+with col1:
+    st.metric(
+        "Total Records",
+        f"{len(df):,}"
+    )
 
-col2.metric(
-    "Total Columns",
-    len(df.columns)
-)
+with col2:
+    st.metric(
+        "Total Columns",
+        f"{len(df.columns):,}"
+    )
 
-col3.metric(
-    "Missing Values",
-    f"{int(df.isna().sum().sum()):,}"
-)
+with col3:
+    st.metric(
+        "Missing Values",
+        f"{int(df.isna().sum().sum()):,}"
+    )
 
-col4.metric(
-    "Duplicate Rows",
-    f"{int(df.duplicated().sum()):,}"
-)
+with col4:
+    st.metric(
+        "Duplicate Rows",
+        f"{int(df.duplicated().sum()):,}"
+    )
 
 
 st.divider()
@@ -130,11 +185,10 @@ filtered = df.copy()
 
 
 # Global search
+
 if search_query.strip():
 
-    search_mask = filtered.astype(
-        str
-    ).apply(
+    search_mask = filtered.astype(str).apply(
         lambda column: column.str.contains(
             search_query.strip(),
             case=False,
@@ -162,32 +216,36 @@ available_platform_columns = [
     if col in filtered.columns
 ]
 
-if available_platform_columns:
+with st.expander("🚉 Platform Filters", expanded=True):
 
-    platform_column = st.selectbox(
-        "Platform filter field",
-        available_platform_columns
-    )
+    if available_platform_columns:
 
-    platform_options = sorted(
-        filtered[platform_column]
-        .dropna()
-        .astype(str)
-        .unique()
-        .tolist()
-    )
+        platform_column = st.selectbox(
+            "Platform filter field",
+            available_platform_columns
+        )
 
-    selected_platforms = st.multiselect(
-        "Select platforms",
-        platform_options
-    )
+        platform_options = sorted(
+            filtered[platform_column]
+            .dropna()
+            .astype(str)
+            .unique()
+            .tolist()
+        )
 
-    if selected_platforms:
+        selected_platforms = st.multiselect(
+            "Select platforms",
+            platform_options
+        )
 
-        filtered = filtered[
-            filtered[platform_column].astype(str)
-            .isin(selected_platforms)
-        ]
+        if selected_platforms:
+            filtered = filtered[
+                filtered[platform_column].astype(str)
+                .isin(selected_platforms)
+            ]
+
+    else:
+        st.caption("No platform column available in this dataset.")
 
 
 # -------------------------------------------------
@@ -204,32 +262,36 @@ available_train_columns = [
     if col in filtered.columns
 ]
 
-if available_train_columns:
+with st.expander("🚆 Train Filters", expanded=False):
 
-    train_column = st.selectbox(
-        "Train search field",
-        available_train_columns
-    )
+    if available_train_columns:
 
-    train_options = sorted(
-        filtered[train_column]
-        .dropna()
-        .astype(str)
-        .unique()
-        .tolist()
-    )
+        train_column = st.selectbox(
+            "Train search field",
+            available_train_columns
+        )
 
-    selected_trains = st.multiselect(
-        "Select trains",
-        train_options
-    )
+        train_options = sorted(
+            filtered[train_column]
+            .dropna()
+            .astype(str)
+            .unique()
+            .tolist()
+        )
 
-    if selected_trains:
+        selected_trains = st.multiselect(
+            "Select trains",
+            train_options
+        )
 
-        filtered = filtered[
-            filtered[train_column].astype(str)
-            .isin(selected_trains)
-        ]
+        if selected_trains:
+            filtered = filtered[
+                filtered[train_column].astype(str)
+                .isin(selected_trains)
+            ]
+
+    else:
+        st.caption("No train identifier available in this dataset.")
 
 
 # -------------------------------------------------
@@ -250,94 +312,101 @@ available_date_columns = [
     if col in filtered.columns
 ]
 
+with st.expander("📅 Date Filters", expanded=False):
 
-if available_date_columns:
+    if available_date_columns:
 
-    date_column = st.selectbox(
-        "Date filter field",
-        available_date_columns
-    )
-
-    date_values = pd.to_datetime(
-        filtered[date_column],
-        errors="coerce"
-    )
-
-    valid_dates = date_values.dropna()
-
-    if not valid_dates.empty:
-
-        min_date = valid_dates.min().date()
-        max_date = valid_dates.max().date()
-
-        selected_dates = st.date_input(
-            "Select date range",
-            value=(min_date, max_date),
-            min_value=min_date,
-            max_value=max_date,
-            key=f"date_filter_{table_name}"
+        date_column = st.selectbox(
+            "Date filter field",
+            available_date_columns
         )
 
-        if isinstance(selected_dates, (tuple, list)):
-
-            start_date = selected_dates[0]
-
-            end_date = (
-                selected_dates[-1]
-                if len(selected_dates) == 2
-                else selected_dates[0]
-            )
-
-        else:
-
-            start_date = selected_dates
-            end_date = selected_dates
-
-        filtered_dates = pd.to_datetime(
+        date_values = pd.to_datetime(
             filtered[date_column],
             errors="coerce"
         )
 
-        date_mask = (
-            filtered_dates.dt.date.between(
+        valid_dates = date_values.dropna()
+
+        if not valid_dates.empty:
+
+            min_date = valid_dates.min().date()
+            max_date = valid_dates.max().date()
+
+            selected_dates = st.date_input(
+                "Select date range",
+                value=(min_date, max_date),
+                min_value=min_date,
+                max_value=max_date,
+                key=f"date_filter_{table_name}"
+            )
+
+            if isinstance(selected_dates, (tuple, list)):
+
+                if len(selected_dates) == 2:
+                    start_date, end_date = selected_dates
+                elif len(selected_dates) == 1:
+                    start_date = end_date = selected_dates[0]
+                else:
+                    start_date, end_date = min_date, max_date
+
+            else:
+                start_date = end_date = selected_dates
+
+            filtered_dates = pd.to_datetime(
+                filtered[date_column],
+                errors="coerce"
+            )
+
+            date_mask = filtered_dates.dt.date.between(
                 start_date,
                 end_date
             )
-        )
 
-        filtered = filtered[date_mask]
+            filtered = filtered[date_mask]
+
+        else:
+            st.caption("No valid dates available in this dataset.")
+
+    else:
+        st.caption("No date column available in this dataset.")
 
 
 st.divider()
 
 
 # -------------------------------------------------
-# 10. FILTERED RECORD STATISTICS
+# 10. FILTERED RESULTS
 # -------------------------------------------------
 
 st.subheader("Filtered Results")
 
 c1, c2, c3 = st.columns(3)
 
-c1.metric(
-    "Matching Records",
-    f"{len(filtered):,}"
-)
+with c1:
+    st.metric(
+        "Matching Records",
+        f"{len(filtered):,}"
+    )
 
-c2.metric(
-    "Filtered Columns",
-    len(filtered.columns)
-)
+with c2:
+    st.metric(
+        "Filtered Columns",
+        f"{len(filtered.columns):,}"
+    )
 
-c3.metric(
-    "Records Removed",
-    f"{len(df) - len(filtered):,}"
-)
+with c3:
+    st.metric(
+        "Records Removed",
+        f"{len(df) - len(filtered):,}"
+    )
 
 
 # -------------------------------------------------
 # 11. DATA PREVIEW
 # -------------------------------------------------
+
+st.divider()
 
 st.subheader(f"{selected_dataset} Records")
 
@@ -345,7 +414,6 @@ st.caption(
     f"Displaying {len(filtered):,} matching records "
     f"from the {table_name} table."
 )
-
 
 if not filtered.empty:
 
@@ -364,7 +432,7 @@ else:
 
 
 # -------------------------------------------------
-# 12. DATA QUALITY INFORMATION
+# 12. DATA QUALITY INSPECTION
 # -------------------------------------------------
 
 st.divider()
@@ -372,7 +440,6 @@ st.divider()
 st.subheader("Data Quality Inspection")
 
 quality_data = pd.DataFrame({
-
     "Column": df.columns,
 
     "Data Type": [
@@ -397,8 +464,8 @@ quality_data = pd.DataFrame({
         int(df[column].nunique())
         for column in df.columns
     ]
-
 })
+
 
 st.dataframe(
     quality_data,
@@ -415,38 +482,48 @@ st.divider()
 
 st.subheader("Export Records")
 
-csv_data = filtered.to_csv(
-    index=False
-).encode("utf-8")
+col1, col2 = st.columns([2, 1])
 
-st.download_button(
-    label="Download Filtered Records CSV",
-    data=csv_data,
-    file_name=f"railwatch_{table_name}.csv",
-    mime="text/csv",
-    disabled=filtered.empty
-)
+with col1:
+
+    st.caption(
+        f"Export {len(filtered):,} filtered records "
+        f"from the {table_name} table."
+    )
+
+with col2:
+
+    csv_data = filtered.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        label="📥 Download Filtered CSV",
+        data=csv_data,
+        file_name=f"railwatch_{table_name}.csv",
+        mime="text/csv",
+        disabled=filtered.empty,
+        use_container_width=True
+    )
 
 
 # -------------------------------------------------
 # 14. DATASET INFORMATION
 # -------------------------------------------------
 
-with st.expander("View dataset information"):
+with st.expander("View Dataset Information"):
 
-    st.write("**Database table:**", table_name)
+    info_col1, info_col2 = st.columns(2)
 
-    st.write("**Original records:**", len(df))
+    with info_col1:
+        st.write("**Database table:**", table_name)
+        st.write("**Original records:**", f"{len(df):,}")
+        st.write("**Filtered records:**", f"{len(filtered):,}")
 
-    st.write("**Filtered records:**", len(filtered))
-
-    st.write("**Total columns:**", len(df.columns))
-
-    st.write("**Database:** SQLite (railway.db)")
-
-    st.write(
-        "**Storage location:** database/railway.db"
-    )
+    with info_col2:
+        st.write("**Total columns:**", len(df.columns))
+        st.write("**Database:** SQLite")
+        st.write("**Storage location:** database/railway.db")
 
 
 # -------------------------------------------------
@@ -456,6 +533,6 @@ with st.expander("View dataset information"):
 st.divider()
 
 st.caption(
-    "RAILWATCH | Railway Data Explorer | "
+    "🗄️ RAILWATCH | Railway Data Explorer | "
     "Local SQLite Database"
 )

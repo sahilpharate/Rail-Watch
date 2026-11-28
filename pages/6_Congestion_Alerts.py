@@ -2,6 +2,8 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from itertools import combinations
+
 
 from src.dashboard_utils import (
     get_train_data,
@@ -22,18 +24,58 @@ st.set_page_config(
 
 apply_dashboard_style()
 
+st.markdown("""
+<style>
+    .stApp {
+        background-color: #FFFFFF;
+        color: #172033;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #F1F5F9;
+    }
+
+    [data-testid="stMetric"] {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        padding: 18px;
+        border-radius: 12px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #475569;
+        font-weight: 600;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #123B70;
+    }
+
+    h1, h2, h3 {
+        color: #123B70;
+    }
+
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    hr {
+        border-color: #E2E8F0;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 
 # -------------------------------------------------
 # 2. LOAD DATABASE DATA
 # -------------------------------------------------
 
 try:
-
     trains = get_train_data().copy()
     passengers = get_passenger_data().copy()
 
 except Exception as error:
-
     st.error(f"Unable to load database records: {error}")
     st.stop()
 
@@ -45,12 +87,15 @@ except Exception as error:
 st.title("Station Congestion Alerts")
 
 st.markdown(
-    "Identify possible congestion windows, extended "
-    "train dwell times and platform occupancy conflicts."
+    """
+    Identify possible congestion windows, extended train
+    dwell times and platform occupancy overlaps to support
+    railway operational monitoring.
+    """
 )
 
 st.caption(
-    "Station: Pune Central (Simulated) | "
+    "Pune Central (Simulated)  |  "
     "Source: Local SQLite Database"
 )
 
@@ -60,6 +105,41 @@ st.divider()
 # -------------------------------------------------
 # 4. PREPARE DATA
 # -------------------------------------------------
+
+required_passenger_columns = [
+    "time_window",
+    "platform",
+    "average_passengers",
+    "maximum_passengers",
+    "congestion_level"
+]
+
+required_train_columns = [
+    "actual_arrival",
+    "actual_departure",
+    "arrival_delay_minutes",
+    "dwell_time_minutes",
+    "platform_reconciled",
+    "train_id"
+]
+
+missing_passenger = [
+    col for col in required_passenger_columns
+    if col not in passengers.columns
+]
+
+missing_train = [
+    col for col in required_train_columns
+    if col not in trains.columns
+]
+
+if missing_passenger or missing_train:
+    st.error(
+        f"Missing passenger columns: {missing_passenger}\n\n"
+        f"Missing train columns: {missing_train}"
+    )
+    st.stop()
+
 
 passengers["time_window"] = pd.to_datetime(
     passengers["time_window"],
@@ -76,15 +156,23 @@ trains["actual_departure"] = pd.to_datetime(
     errors="coerce"
 )
 
-trains["arrival_delay_minutes"] = pd.to_numeric(
-    trains["arrival_delay_minutes"],
-    errors="coerce"
-)
+for col in [
+    "average_passengers",
+    "maximum_passengers"
+]:
+    passengers[col] = pd.to_numeric(
+        passengers[col],
+        errors="coerce"
+    )
 
-trains["dwell_time_minutes"] = pd.to_numeric(
-    trains["dwell_time_minutes"],
-    errors="coerce"
-)
+for col in [
+    "arrival_delay_minutes",
+    "dwell_time_minutes"
+]:
+    trains[col] = pd.to_numeric(
+        trains[col],
+        errors="coerce"
+    )
 
 passengers = passengers.dropna(
     subset=["time_window", "platform"]
@@ -98,7 +186,6 @@ passengers = passengers.dropna(
 st.subheader("Alert Filters")
 
 if passengers.empty:
-
     st.warning("No passenger records available.")
     st.stop()
 
@@ -108,7 +195,6 @@ max_date = passengers["time_window"].max().date()
 col1, col2 = st.columns(2)
 
 with col1:
-
     selected_dates = st.date_input(
         "Select analysis period",
         value=(min_date, max_date),
@@ -117,19 +203,14 @@ with col1:
     )
 
 if isinstance(selected_dates, (tuple, list)):
-
-    start_date = selected_dates[0]
-
-    end_date = (
-        selected_dates[-1]
-        if len(selected_dates) == 2
-        else selected_dates[0]
-    )
-
+    if len(selected_dates) == 2:
+        start_date, end_date = selected_dates
+    elif len(selected_dates) == 1:
+        start_date = end_date = selected_dates[0]
+    else:
+        start_date, end_date = min_date, max_date
 else:
-
-    start_date = selected_dates
-    end_date = selected_dates
+    start_date = end_date = selected_dates
 
 
 passenger_filtered = passengers[
@@ -143,12 +224,12 @@ passenger_filtered = passengers[
 platform_options = sorted(
     passenger_filtered["platform"]
     .dropna()
+    .astype(str)
     .unique()
     .tolist()
 )
 
 with col2:
-
     selected_platform = st.selectbox(
         "Select platform",
         ["All Platforms"] + platform_options
@@ -156,10 +237,10 @@ with col2:
 
 
 if selected_platform != "All Platforms":
-
     passenger_filtered = passenger_filtered[
-        passenger_filtered["platform"] == selected_platform
-    ]
+        passenger_filtered["platform"].astype(str)
+        == selected_platform
+    ].copy()
 
 
 train_filtered = trains[
@@ -169,19 +250,22 @@ train_filtered = trains[
     )
 ].copy()
 
-if selected_platform != "All Platforms":
 
+if selected_platform != "All Platforms":
     train_filtered = train_filtered[
-        train_filtered["platform_reconciled"]
+        train_filtered["platform_reconciled"].astype(str)
         == selected_platform
-    ]
+    ].copy()
 
 
 if passenger_filtered.empty and train_filtered.empty:
-
     st.warning("No operational records found for these filters.")
     st.stop()
 
+
+st.caption(
+    f"Analysis period: {start_date} to {end_date}"
+)
 
 st.divider()
 
@@ -189,8 +273,6 @@ st.divider()
 # -------------------------------------------------
 # 6. PASSENGER CONGESTION ALERTS
 # -------------------------------------------------
-
-st.subheader("Passenger Congestion Detection")
 
 
 passenger_alerts = passenger_filtered.copy()
@@ -206,11 +288,13 @@ passenger_alerts["alert_level"] = (
 )
 
 passenger_alerts["alert_reason"] = (
-    passenger_alerts["congestion_level"].map({
+    passenger_alerts["congestion_level"]
+    .map({
         "High": "High passenger volume",
         "Moderate": "Moderate passenger volume",
         "Low": "Normal passenger volume"
     })
+    .fillna("Unclassified congestion level")
 )
 
 passenger_alerts["alert_type"] = "Passenger Congestion"
@@ -225,10 +309,9 @@ passenger_alerts = passenger_alerts.rename(
 
 
 # -------------------------------------------------
-# 7. DETECT PLATFORM OCCUPANCY OVERLAPS
+# 7. PLATFORM OCCUPANCY OVERLAP DETECTION
 # -------------------------------------------------
 
-st.subheader("Platform Occupancy Conflict Detection")
 
 occupancy_records = train_filtered.dropna(
     subset=[
@@ -238,10 +321,12 @@ occupancy_records = train_filtered.dropna(
     ]
 ).copy()
 
+# Retain only valid positive occupancy intervals.
+
 occupancy_records = occupancy_records[
     occupancy_records["actual_departure"]
     > occupancy_records["actual_arrival"]
-]
+].copy()
 
 overlap_alerts = []
 
@@ -255,67 +340,56 @@ for platform, group in occupancy_records.groupby(
 
     records = group.to_dict("records")
 
-    for i, first in enumerate(records):
+    # Check every pair so nested intervals are not missed.
 
-        for second in records[i + 1:]:
+    for first, second in combinations(records, 2):
 
-            # Intervals overlap when each train's
-            # arrival occurs before the other departs.
+        overlap_start = max(
+            first["actual_arrival"],
+            second["actual_arrival"]
+        )
 
-            if (
-                second["actual_arrival"]
-                >= first["actual_departure"]
-            ):
-                break
+        overlap_end = min(
+            first["actual_departure"],
+            second["actual_departure"]
+        )
 
-            overlap_start = max(
-                first["actual_arrival"],
-                second["actual_arrival"]
-            )
+        overlap_minutes = (
+            overlap_end - overlap_start
+        ).total_seconds() / 60
 
-            overlap_end = min(
-                first["actual_departure"],
-                second["actual_departure"]
-            )
+        if overlap_minutes > 0:
 
-            overlap_minutes = (
-                overlap_end - overlap_start
-            ).total_seconds() / 60
+            overlap_alerts.append({
 
-            if overlap_minutes > 0:
+                "platform_label": platform,
 
-                overlap_alerts.append({
+                "alert_time": overlap_start,
 
-                    "platform_label": platform,
+                "train_1": str(first["train_id"]),
 
-                    "alert_time": overlap_start,
+                "train_2": str(second["train_id"]),
 
-                    "train_1": first["train_id"],
+                "overlap_minutes": round(
+                    overlap_minutes, 2
+                ),
 
-                    "train_2": second["train_id"],
+                "alert_level": "High",
 
-                    "overlap_minutes": round(
-                        overlap_minutes, 2
-                    ),
+                "alert_reason": (
+                    "Overlapping actual train occupancy intervals"
+                )
 
-                    "alert_level": "High",
-
-                    "alert_reason": (
-                        "Multiple trains occupying "
-                        "the same platform"
-                    )
-
-                })
+            })
 
 
 overlap_df = pd.DataFrame(overlap_alerts)
 
 
 # -------------------------------------------------
-# 8. DETECT EXTENDED DWELL TIMES
+# 8. EXTENDED DWELL DETECTION
 # -------------------------------------------------
 
-st.subheader("Extended Dwell Detection")
 
 long_dwell = train_filtered.dropna(
     subset=["dwell_time_minutes"]
@@ -325,7 +399,6 @@ long_dwell = long_dwell[
     long_dwell["dwell_time_minutes"] > 20
 ].copy()
 
-long_dwell_alerts = pd.DataFrame()
 
 if not long_dwell.empty:
 
@@ -341,7 +414,7 @@ if not long_dwell.empty:
 
         "train_id": long_dwell[
             "train_id"
-        ],
+        ].astype(str),
 
         "dwell_minutes": long_dwell[
             "dwell_time_minutes"
@@ -352,6 +425,18 @@ if not long_dwell.empty:
         "alert_reason": "Extended train dwell time"
 
     })
+
+else:
+    long_dwell_alerts = pd.DataFrame(
+        columns=[
+            "platform_label",
+            "alert_time",
+            "train_id",
+            "dwell_minutes",
+            "alert_level",
+            "alert_reason"
+        ]
+    )
 
 
 # -------------------------------------------------
@@ -366,7 +451,7 @@ moderate_passenger_alerts = int(
     (passenger_alerts["alert_level"] == "Moderate").sum()
 )
 
-high_overlap_alerts = len(overlap_alerts)
+high_overlap_alerts = len(overlap_df)
 
 extended_dwell_alerts = len(long_dwell_alerts)
 
@@ -391,26 +476,34 @@ st.subheader("Congestion Alert Overview")
 
 c1, c2, c3, c4 = st.columns(4)
 
-c1.metric(
-    "Total Alerts",
-    total_alerts
-)
+with c1:
+    st.metric(
+        "Total Alerts",
+        f"{total_alerts:,}"
+    )
 
-c2.metric(
-    "High Priority",
-    total_high_alerts
-)
+with c2:
+    st.metric(
+        "High Priority",
+        f"{total_high_alerts:,}"
+    )
 
-c3.metric(
-    "Moderate Priority",
-    total_moderate_alerts
-)
+with c3:
+    st.metric(
+        "Moderate Priority",
+        f"{total_moderate_alerts:,}"
+    )
 
-c4.metric(
-    "Platform Overlaps",
-    high_overlap_alerts
-)
+with c4:
+    st.metric(
+        "Platform Overlaps",
+        f"{high_overlap_alerts:,}"
+    )
 
+st.caption(
+    "Alert counts represent detected conditions and may "
+    "include multiple records for the same platform or period."
+)
 
 st.divider()
 
@@ -419,7 +512,14 @@ st.divider()
 # 11. ALERT DISTRIBUTION
 # -------------------------------------------------
 
-st.subheader("Alert Distribution")
+st.subheader("Detection Results")
+st.caption(
+    "Passenger congestion, platform occupancy overlaps, "
+    "and extended train dwell conditions identified "
+    "from the selected operational data."
+)
+
+st.subheader("Operational Alert Distribution")
 
 alert_summary = pd.DataFrame({
 
@@ -437,25 +537,46 @@ alert_summary = pd.DataFrame({
 
 })
 
-fig_alerts = px.bar(
-    alert_summary,
-    x="Alert Type",
-    y="Alert Count",
-    color="Alert Type",
-    text_auto=True,
-    title="Operational Alert Distribution"
-)
+alert_summary = alert_summary[
+    alert_summary["Alert Count"] > 0
+]
 
-fig_alerts.update_layout(
-    showlegend=False,
-    xaxis_title="Alert Category",
-    yaxis_title="Number of Alerts"
-)
+if not alert_summary.empty:
 
-st.plotly_chart(
-    fig_alerts,
-    use_container_width=True
-)
+    fig_alerts = px.bar(
+        alert_summary,
+        x="Alert Type",
+        y="Alert Count",
+        color="Alert Type",
+        text_auto=True,
+        color_discrete_map={
+            "Passenger Congestion": "#2563EB",
+            "Platform Overlap": "#DC2626",
+            "Extended Dwell": "#E5A52B"
+        },
+        title="Detected Operational Conditions"
+    )
+
+    fig_alerts.update_traces(
+        textposition="outside"
+    )
+
+    fig_alerts.update_layout(
+        template="plotly_white",
+        height=390,
+        showlegend=False,
+        xaxis_title="Alert Category",
+        yaxis_title="Number of Alerts",
+        margin=dict(t=65, b=25, l=20, r=20)
+    )
+
+    st.plotly_chart(
+        fig_alerts,
+        use_container_width=True
+    )
+
+else:
+    st.success("No alert conditions detected.")
 
 
 st.divider()
@@ -498,18 +619,29 @@ if not passenger_filtered.empty:
         y="average_passengers",
         color="high_windows",
         text_auto=".1f",
-        color_continuous_scale="Reds",
-        title="Platform-wise Average Passenger Volume",
+        color_continuous_scale=[
+            "#FECACA",
+            "#EF4444",
+            "#991B1B"
+        ],
+        title="Average Passenger Volume by Platform",
         hover_data=[
             "maximum_passengers",
             "high_windows"
         ]
     )
 
+    fig_ranking.update_traces(
+        textposition="outside"
+    )
+
     fig_ranking.update_layout(
+        template="plotly_white",
+        height=400,
         xaxis_title="Platform",
         yaxis_title="Average Passengers",
-        coloraxis_colorbar_title="High Windows"
+        coloraxis_colorbar_title="High Windows",
+        margin=dict(t=65, b=25, l=20, r=20)
     )
 
     st.plotly_chart(
@@ -518,7 +650,6 @@ if not passenger_filtered.empty:
     )
 
 else:
-
     st.info("No passenger ranking data available.")
 
 
@@ -526,7 +657,7 @@ st.divider()
 
 
 # -------------------------------------------------
-# 13. HOURLY CONGESTION WINDOWS
+# 13. PEAK CONGESTION WINDOWS
 # -------------------------------------------------
 
 st.subheader("Peak Congestion Time Windows")
@@ -544,25 +675,34 @@ if not passenger_filtered.empty:
 
     if not peak_windows.empty:
 
+        peak_display = peak_windows[
+            [
+                "platform",
+                "time_window",
+                "average_passengers",
+                "maximum_passengers",
+                "congestion_level"
+            ]
+        ].rename(
+            columns={
+                "platform": "Platform",
+                "time_window": "Time Window",
+                "average_passengers": "Average Passengers",
+                "maximum_passengers": "Maximum Passengers",
+                "congestion_level": "Congestion Level"
+            }
+        )
+
         st.dataframe(
-            peak_windows[
-                [
-                    "platform",
-                    "time_window",
-                    "average_passengers",
-                    "maximum_passengers",
-                    "congestion_level"
-                ]
-            ],
+            peak_display,
             use_container_width=True,
             hide_index=True
         )
 
     else:
-
         st.success(
             "No moderate or high passenger congestion "
-            "windows detected in the selected period."
+            "windows detected."
         )
 
 
@@ -579,7 +719,7 @@ if not overlap_df.empty:
 
     st.warning(
         f"{len(overlap_df)} overlapping train pairs "
-        "require operational review."
+        "were identified for operational review."
     )
 
     st.dataframe(
@@ -594,9 +734,13 @@ if not overlap_df.empty:
 else:
 
     st.success(
-        "No overlapping actual train occupancy "
-        "intervals were detected."
+        "No overlapping actual train occupancy intervals detected."
     )
+
+st.info(
+    "An overlap is a potential scheduling or data inconsistency. "
+    "It does not independently prove a physical platform conflict."
+)
 
 
 st.divider()
@@ -622,8 +766,8 @@ if not long_dwell_alerts.empty:
 else:
 
     st.success(
-        "No trains exceeded the 20-minute "
-        "extended dwell review threshold."
+        "No trains exceeded the 20-minute extended dwell "
+        "review threshold."
     )
 
 
@@ -631,7 +775,7 @@ st.divider()
 
 
 # -------------------------------------------------
-# 16. COMBINED PASSENGER ALERT TABLE
+# 16. PASSENGER CONGESTION ALERT RECORDS
 # -------------------------------------------------
 
 st.subheader("Passenger Congestion Alert Records")
@@ -664,7 +808,7 @@ if not passenger_alerts.empty:
 
 
 # -------------------------------------------------
-# 17. AUTOMATED OPERATIONAL RECOMMENDATIONS
+# 17. OPERATIONAL RECOMMENDATIONS
 # -------------------------------------------------
 
 st.divider()
@@ -742,29 +886,19 @@ export_passenger = passenger_alerts[
     ]
 ].copy()
 
-export_passenger["alert_category"] = (
-    "Passenger Congestion"
-)
+export_passenger["alert_category"] = "Passenger Congestion"
 
-export_overlap = pd.DataFrame()
 
-if not overlap_df.empty:
+export_overlap = overlap_df.copy()
 
-    export_overlap = overlap_df.copy()
+if not export_overlap.empty:
+    export_overlap["alert_category"] = "Platform Overlap"
 
-    export_overlap["alert_category"] = (
-        "Platform Overlap"
-    )
 
-export_dwell = pd.DataFrame()
+export_dwell = long_dwell_alerts.copy()
 
-if not long_dwell_alerts.empty:
-
-    export_dwell = long_dwell_alerts.copy()
-
-    export_dwell["alert_category"] = (
-        "Extended Dwell"
-    )
+if not export_dwell.empty:
+    export_dwell["alert_category"] = "Extended Dwell"
 
 
 alert_export = pd.concat(
@@ -782,7 +916,7 @@ csv_data = alert_export.to_csv(
 ).encode("utf-8")
 
 st.download_button(
-    label="Download Congestion Alert Report",
+    label="📥 Download Congestion Alert Report",
     data=csv_data,
     file_name="railwatch_congestion_alerts.csv",
     mime="text/csv"
@@ -796,6 +930,6 @@ st.download_button(
 st.divider()
 
 st.caption(
-    "RAILWATCH | Station Congestion Monitoring System | "
+    "🚨 RAILWATCH | Station Congestion Monitoring System | "
     "Simulated Operational Data"
 )
