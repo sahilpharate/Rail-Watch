@@ -1,0 +1,16 @@
+disruption_id,train_id,platform,disruption_type,timestamp,duration_minutes,description
+DR001,TR0081,platform 1,Technical Issue,24/11/2026 21:10:00,55,Simulated railway operational disruption
+DR002,TR0084,platform 1,Weather Delay,2026-11-27 10:40:00,25,Simulated railway operational disruption
+DR003,TR0094,PL-1,Platform Change,23-11-2026 13:40,22,Simulated railway operational disruption
+DR004,TR0021,platform 5,Technical Issue,2026/11/27 20:15,60,Simulated railway operational disruption
+DR005,TR0067,Platform 2,Late Incoming Train,24/11/2026 06:40:00,10,Simulated railway operational disruption
+DR006,TR0018,platform 4,Platform Change,2026-11-24 21:50:00,40,Simulated railway operational disruption
+DR007,TR0038,platform 3,Signal Failure,23-11-2026 12:10,40,Simulated railway operational disruption
+DR008,TR0018,P4,Platform Change,2026/11/24 10:50,35,Simulated railway operational disruption
+DR009,TR0076,platform 2,Platform Change,26/11/2026 10:10:00,18,Simulated railway operational disruption
+DR010,TR0020,Platform 5,Late Incoming Train,2026-11-26 11:50:00,46,Simulated railway operational disruption
+DR011,TR0047,PF-2,Technical Issue,25-11-2026 10:00,16,Simulated railway operational disruption
+DR012,TR0018,platform 4,Technical Issue,2026/11/24 09:20,11,Simulated railway operational disruption
+DR013,TR0038,PL-3,Signal Failure,23/11/2026 18:40:00,45,Simulated railway operational disruption
+DR014,TR0025,PL-1,Late Incoming Train,2026-11-24 14:20:00,14,Simulated railway operational disruption
+DR015,TR0085,PF-4,Platform Change,21-11-2026 12:15,28,Simulated railway operational disruption
